@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Astro Dodger — HTML5 Canvas Game</title>
+  <style>
+    :root{
+      --bg:#050914; --ink:#e8eefc; --muted:#a6b0c6; --accent:#5fb0ff; --good:#78f3b6; --bad:#ff6c6c;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; background: radial-gradient(1000px 600px at 10% -10%, #0f1d3e, transparent 60%), var(--bg); color:var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial}
+    header{position:sticky; top:0; backdrop-filter: blur(10px) saturate(150%); background:rgba(10,16,40,.6); border-bottom:1px solid rgba(255,255,255,.08); z-index:5}
+    .container{max-width:980px; margin:0 auto; padding:12px 16px;}
+    .row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+    .spacer{flex:1}
+    .pill{border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.06); padding:6px 10px; border-radius:999px; font-size:13px; color:var(--muted)}
+    .btn{border:1px solid rgba(255,255,255,.12); background:linear-gradient(135deg, #1b2b55, #111a36); color:var(--ink); border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:700}
+    .btn.primary{background:linear-gradient(135deg, var(--accent), #7cc7ff); color:#071020}
+    .btn.danger{background:var(--bad); color:#0b0e16}
+
+    main{display:grid; place-items:center; padding:18px}
+    canvas{width:min(92vw, 960px); height:auto; border:1px solid rgba(255,255,255,.12); background:linear-gradient(#09122a, #0a1330 60%, #0a0f24); border-radius:16px; box-shadow:0 30px 50px rgba(0,0,0,.4)}
+
+    .hud{position:relative; width:min(92vw, 960px)}
+    .hudbar{position:absolute; inset: 10px 10px auto 10px; display:flex; gap:10px; align-items:center}
+    .score{font-weight:900; font-size:18px}
+    .muted{color:var(--muted)}
+
+    .center{position:absolute; inset:0; display:grid; place-items:center}
+    .panel{background:rgba(8,13,32,.82); border:1px solid rgba(255,255,255,.12); border-radius:16px; padding:18px; width:min(560px, 92vw); text-align:center; box-shadow:0 20px 40px rgba(0,0,0,.5)}
+    h1{margin:6px 0 4px 0}
+    h2{margin:10px 0}
+    p{margin:6px 0}
+    ul{margin:8px 0 0 0; padding:0; list-style:none}
+    li{margin:6px 0}
+
+    /* Mobile controls */
+    .touch{display:none}
+    @media (hover:none) and (pointer:coarse){
+      .touch{display:flex; justify-content:center; gap:18px; margin-top:10px}
+      .pad{width:84px; height:84px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); font-weight:900}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container row">
+      <div style="font-weight:800">🚀 Astro Dodger</div>
+      <span class="pill">HTML5 Canvas</span>
+      <div class="spacer"></div>
+      <button class="btn" id="btnPause" title="P">Pause</button>
+      <button class="btn primary" id="btnStart">Start</button>
+      <button class="btn danger" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hud">
+      <canvas id="game" width="960" height="540" aria-label="Astro Dodger game area"></canvas>
+      <div class="hudbar">
+        <div class="score">Score: <span id="score">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+        <div class="pill">Level: <span id="level">1</span></div>
+        <div class="pill">Lives: <span id="lives">3</span></div>
+      </div>
+      <div class="center" id="overlayStart">
+        <div class="panel">
+          <h1>Astro Dodger</h1>
+          <p class="muted">Dodge meteors, collect stars, survive as long as you can.</p>
+          <ul>
+            <li>← → or A/D to move</li>
+            <li>Space to dash (short burst, 4s cooldown)</li>
+            <li>P to pause • R to reset</li>
+          </ul>
+          <div style="margin-top:12px; display:flex; gap:10px; justify-content:center">
+            <button class="btn primary" id="startPlay">Play</button>
+            <button class="btn" id="howBtn">How to Play</button>
+          </div>
+          <div class="touch">
+            <button class="pad" id="left">◀</button>
+            <button class="pad" id="dash">⫸</button>
+            <button class="pad" id="right">▶</button>
+          </div>
+        </div>
+      </div>
+      <div class="center" id="overlayHow" style="display:none">
+        <div class="panel">
+          <h2>How to Play</h2>
+          <p>Use your thrusters to dodge incoming meteors (red) and grab stars (green) for points.</p>
+          <p>Shields appear occasionally — pick one up to absorb a hit.</p>
+          <p>Difficulty scales over time. Good luck, pilot!</p>
+          <button class="btn" id="backBtn">Back</button>
+        </div>
+      </div>
+      <div class="center" id="overlayGameOver" style="display:none">
+        <div class="panel">
+          <h2>Game Over</h2>
+          <p>Final Score: <strong id="finalScore">0</strong></p>
+          <div style="display:flex; gap:10px; justify-content:center; margin-top:8px">
+            <button class="btn primary" id="againBtn">Play Again</button>
+            <button class="btn" id="menuBtn">Menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ======= Helpers =======
+    const clamp = (n,min,max)=>Math.max(min,Math.min(max,n));
+    const rand = (a,b)=>a+Math.random()*(b-a);
+    const pick = (...arr)=>arr[Math.floor(Math.random()*arr.length)];
+
+    // ======= Game State =======
+    const canvas = document.getElementById('game');
+    const c = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const levelEl = document.getElementById('level');
+    const livesEl = document.getElementById('lives');
+
+    const overlayStart = document.getElementById('overlayStart');
+    const overlayHow = document.getElementById('overlayHow');
+    const overlayGameOver = document.getElementById('overlayGameOver');
+
+    const UI = {
+      start: document.getElementById('startPlay'),
+      how: document.getElementById('howBtn'),
+      back: document.getElementById('backBtn'),
+      again: document.getElementById('againBtn'),
+      menu: document.getElementById('menuBtn'),
+      btnPause: document.getElementById('btnPause'),
+      btnStart: document.getElementById('btnStart'),
+      btnReset: document.getElementById('btnReset'),
+      left: document.getElementById('left'),
+      right: document.getElementById('right'),
+      dash: document.getElementById('dash'),
+    };
+
+    let running = false, paused = false, last=0, t=0;
+    const world = { w: canvas.width, h: canvas.height };
+
+    const player = {
+      x: world.w/2, y: world.h-80, vx:0, speed: 380, size: 22,
+      dash: { cd: 0, max: 4, boost: 820, time: 0.15 },
+      shield: 0
+    };
+
+    const lists = { meteors: [], stars: [], powerups: [] };
+
+    let score = 0, best = Number(localStorage.getItem('astro_best')||0), level=1, lives=3;
+    bestEl.textContent = best;
+
+    // ======= Spawning =======
+    function spawnMeteor(){
+      const size = rand(14, 42); const x = rand(size, world.w-size);
+      const y = -size; const vy = rand(120, 220) + level*16; const vx = rand(-30, 30);
+      lists.meteors.push({x,y,vx,vy,size, rot: rand(0,Math.PI*2), spin: rand(-2,2)});
+    }
+    function spawnStar(){
+      const size = 10; const x = rand(size, world.w-size);
+      lists.stars.push({x, y:-20, vy: rand(120, 200), size});
+    }
+    function spawnPower(){
+      const type = pick('shield','slow');
+      const x = rand(20, world.w-20);
+      lists.powerups.push({x, y:-20, vy: rand(110, 180), type});
+    }
+
+    // ======= Input =======
+    const keys = new Set();
+    addEventListener('keydown', e=>{
+      if(['ArrowLeft','ArrowRight','a','d','A','D',' ' ,'p','P','r','R'].includes(e.key)) e.preventDefault();
+      if(e.key==='p' || e.key==='P'){togglePause(); return;}
+      if(e.key==='r' || e.key==='R'){reset(); return;}
+      if(e.key===' '){ attemptDash(); return; }
+      keys.add(e.key);
+    });
+    addEventListener('keyup', e=>{ keys.delete(e.key); });
+
+    // Touch buttons
+    UI.left?.addEventListener('touchstart', ()=>keys.add('ArrowLeft'));
+    UI.left?.addEventListener('touchend', ()=>keys.delete('ArrowLeft'));
+    UI.right?.addEventListener('touchstart', ()=>keys.add('ArrowRight'));
+    UI.right?.addEventListener('touchend', ()=>keys.delete('ArrowRight'));
+    UI.dash?.addEventListener('touchstart', ()=>attemptDash());
+
+    // Buttons
+    UI.start.onclick = startGame;
+    UI.how.onclick = ()=>{overlayStart.style.display='none'; overlayHow.style.display='grid'};
+    UI.back.onclick = ()=>{overlayHow.style.display='none'; overlayStart.style.display='grid'};
+    UI.again.onclick = ()=>{overlayGameOver.style.display='none'; startGame();};
+    UI.menu.onclick = ()=>{overlayGameOver.style.display='none'; overlayStart.style.display='grid'};
+    UI.btnStart.onclick = ()=>{overlayStart.style.display='none'; startGame()};
+    UI.btnReset.onclick = reset;
+    UI.btnPause.onclick = togglePause;
+
+    function startGame(){
+      reset(false);
+      running = true; paused=false; last=performance.now();
+      overlayStart.style.display='none'; overlayHow.style.display='none'; overlayGameOver.style.display='none';
+      requestAnimationFrame(loop);
+    }
+
+    function reset(showMenu=true){
+      lists.meteors.length = 0; lists.stars.length = 0; lists.powerups.length = 0;
+      score=0; level=1; lives=3; player.x=world.w/2; player.vx=0; player.shield=0; player.dash.cd=0;
+      scoreEl.textContent = score; levelEl.textContent = level; livesEl.textContent=lives;
+      if(showMenu){ overlayStart.style.display='grid'; overlayHow.style.display='none'; overlayGameOver.style.display='none'; running=false; }
+    }
+
+    function togglePause(){ if(!running) return; paused=!paused; UI.btnPause.textContent = paused? 'Resume':'Pause'; if(!paused) { last=performance.now(); requestAnimationFrame(loop); } }
+
+    function attemptDash(){ if(player.dash.cd<=0){ player.vx += Math.sign(player.vx||1)*player.dash.boost; player.dash.cd = player.dash.max; player.dash.t = player.dash.time; } }
+
+    // ======= Loop =======
+    function loop(ts){
+      if(!running || paused) return;
+      const dt = Math.min(0.032, (ts-last)/1000); last = ts; t += dt;
+
+      // difficulty ramp
+      if(t>1){ t=0; level++; levelEl.textContent = level; }
+
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt){
+      // spawn
+      if(Math.random()<0.045+level*0.002) spawnMeteor();
+      if(Math.random()<0.02) spawnStar();
+      if(Math.random()<0.004) spawnPower();
+
+      // player
+      const accel = player.speed;
+      if(keys.has('ArrowLeft')||keys.has('a')||keys.has('A')) player.vx -= accel*dt;
+      if(keys.has('ArrowRight')||keys.has('d')||keys.has('D')) player.vx += accel*dt;
+      player.x += player.vx*dt; player.vx *= 0.88; // friction
+      player.x = clamp(player.x, 20, world.w-20);
+
+      // dash cooldown
+      if(player.dash.cd>0) player.dash.cd -= dt; else player.dash.cd=0;
+      if(player.dash.t>0) player.dash.t -= dt; else player.dash.t=0;
+
+      // move lists
+      moveList(lists.meteors, dt); moveList(lists.stars, dt); moveList(lists.powerups, dt);
+
+      // collisions
+      const px = player.x, py = player.y, pr = player.size;
+      // meteors
+      for(let i=lists.meteors.length-1;i>=0;i--){
+        const m = lists.meteors[i];
+        if(circleHit(px,py,pr, m.x,m.y,m.size*0.7)){
+          lists.meteors.splice(i,1);
+          if(player.shield>0){ player.shield=0; flash('#7df5c6'); }
+          else { lives--; livesEl.textContent=lives; flash('#ff8a8a'); if(lives<=0) return end(); }
+        }
+      }
+      // stars
+      for(let i=lists.stars.length-1;i>=0;i--){
+        const s = lists.stars[i];
+        if(circleHit(px,py,pr, s.x,s.y,s.size)){
+          lists.stars.splice(i,1); score+=10; scoreEl.textContent = score; best = Math.max(best, score); bestEl.textContent = best; localStorage.setItem('astro_best', best);
+        }
+      }
+      // powerups
+      for(let i=lists.powerups.length-1;i>=0;i--){
+        const p = lists.powerups[i];
+        if(circleHit(px,py,pr, p.x,p.y,14)){
+          lists.powerups.splice(i,1);
+          if(p.type==='shield'){ player.shield=1; flash('#7df5c6'); }
+          if(p.type==='slow'){ slowMo(); }
+        }
+      }
+    }
+
+    function end(){ running=false; overlayGameOver.style.display='grid'; document.getElementById('finalScore').textContent = score; UI.btnPause.textContent='Pause'; }
+
+    function moveList(list, dt){
+      for(let i=list.length-1;i>=0;i--){ const o=list[i]; o.y += o.vy*dt; if('rot' in o){ o.rot += o.spin*dt; } if(o.y>world.h+60) list.splice(i,1); }
+    }
+
+    function circleHit(ax,ay,ar, bx,by,br){ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy <= (ar+br)*(ar+br); }
+
+    // ======= Effects =======
+    let flashT=0, flashCol='#fff';
+    function flash(color){ flashT=0.25; flashCol=color; }
+    let slowT=0;
+    function slowMo(){ slowT=2.0; }
+
+    // ======= Render =======
+    function draw(){
+      // background starfield
+      c.clearRect(0,0,world.w,world.h);
+      for(let i=0;i<80;i++){ const x=(i*123%world.w); const y=(i*321%world.h); c.fillStyle='rgba(255,255,255,.07)'; c.fillRect((x+performance.now()/50)%world.w, y, 2, 2); }
+
+      // player ship
+      c.save();
+      c.translate(player.x, player.y);
+      c.fillStyle = '#8fd0ff';
+      c.beginPath(); c.moveTo(0,-20); c.lineTo(14,16); c.lineTo(-14,16); c.closePath(); c.fill();
+      // flame
+      const flame = 12 + Math.sin(performance.now()/50)*2 + (player.dash.t>0?10:0);
+      c.fillStyle = player.dash.t>0? '#ffd38a':'#89ffa8';
+      c.beginPath(); c.moveTo(0, 18); c.lineTo(6, 18+flame); c.lineTo(-6,18+flame); c.closePath(); c.fill();
+      // shield
+      if(player.shield>0){ c.strokeStyle='rgba(125,245,198,.8)'; c.lineWidth=3; c.beginPath(); c.arc(0,0,28,0,Math.PI*2); c.stroke(); }
+      c.restore();
+
+      // meteors
+      for(const m of lists.meteors){ c.save(); c.translate(m.x,m.y); c.rotate(m.rot); c.fillStyle='#ff8a8a'; rock(0,0,m.size); c.restore(); }
+      // stars
+      for(const s of lists.stars){ c.save(); c.translate(s.x,s.y); c.fillStyle='#78f3b6'; star(0,0,5, s.size, s.size*0.5); c.restore(); }
+      // powerups
+      for(const p of lists.powerups){ c.save(); c.translate(p.x,p.y); c.fillStyle = p.type==='shield'? '#7df5c6' : '#c8a6ff'; powerIcon(p.type); c.restore(); }
+
+      if(flashT>0){ c.fillStyle=hexToRgba(flashCol, flashT*0.6); c.fillRect(0,0,world.w,world.h); flashT -= 0.016; }
+      if(slowT>0){ c.fillStyle='rgba(180,200,255,.05)'; c.fillRect(0,0,world.w,world.h); slowT -= 0.016; }
+    }
+
+    function rock(x,y,r){ c.beginPath(); for(let i=0;i<8;i++){ const ang=i/8*Math.PI*2; const rr=r* (0.7+Math.random()*0.4); const px=x+Math.cos(ang)*rr, py=y+Math.sin(ang)*rr; i?c.lineTo(px,py):c.moveTo(px,py);} c.closePath(); c.fill(); }
+    function star(x,y,spikes,outer,inner){ let rot=Math.PI/2*3; c.beginPath(); c.moveTo(x, y-outer); for(let i=0;i<spikes;i++){ let px=x+Math.cos(rot)*outer, py=y+Math.sin(rot)*outer; c.lineTo(px,py); rot+=Math.PI/spikes; px=x+Math.cos(rot)*inner; py=y+Math.sin(rot)*inner; c.lineTo(px,py); rot+=Math.PI/spikes; } c.lineTo(x, y-outer); c.closePath(); c.fill(); }
+    function powerIcon(type){ if(type==='shield'){ c.beginPath(); c.arc(0,0,12,0,Math.PI*2); c.fill(); c.fillStyle='#0b132b'; c.beginPath(); c.arc(0,0,7,0,Math.PI*2); c.fill(); } else { c.fillRect(-10,-10,20,20); c.fillStyle='#0b132b'; c.fillRect(-5,-5,10,10);} }
+
+    function hexToRgba(hex,a){ const c2 = hex.replace('#',''); const bigint = parseInt(c2,16); const r=(bigint>>16)&255, g=(bigint>>8)&255, b=bigint&255; return `rgba(${r},${g},${b},${a})`; }
+  </script>
+</body>
+</html>
+
